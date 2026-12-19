@@ -69,6 +69,24 @@ is possible with 0.16 onwards).
 ``import-order-style`` controls what style the plugin follows
 (``cryptography`` is the default).
 
+Skipping a block of imports
+---------------------------
+
+If an import must run first, for example to configure warnings, put
+these comments on their own lines:
+
+.. code-block:: python
+
+    # flake8-import-order: off
+    from . import _configure_warnings  # noqa: F401
+    # flake8-import-order: on
+
+    import datetime
+
+Import order checks resume with a fresh group after the ``on`` comment.
+Without it, checks stay off until the end of the file. Other Flake8
+checks are unaffected.
+
 Limitations
 -----------
 

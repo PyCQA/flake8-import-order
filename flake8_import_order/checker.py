@@ -1,6 +1,9 @@
 import ast
 import re
+import tokenize
+from bisect import bisect_right
 from itertools import chain
+from itertools import groupby
 
 import pycodestyle
 
@@ -24,6 +27,30 @@ NOQA_INLINE_REGEXP = re.compile(
 )
 COMMA_SEPARATED_LIST_RE = re.compile(r"[,\s]")
 BLANK_LINE_RE = re.compile(r"\s*\n")
+CHECKS_OFF = "# flake8-import-order: off"
+CHECKS_ON = "# flake8-import-order: on"
+
+
+def _enabled_sections(lines, nodes):
+    if not any(line.strip() == CHECKS_OFF for line in lines):
+        yield nodes
+        return
+
+    # Only standalone comments count, not text in multiline strings.
+    boundaries = []
+    expected = CHECKS_OFF
+    for token in tokenize.generate_tokens(iter(lines).__next__):
+        if token.type == tokenize.COMMENT and token.line.strip() == expected:
+            boundaries.append(token.start[0])
+            expected = CHECKS_ON if expected == CHECKS_OFF else CHECKS_OFF
+
+    def section(node):
+        return bisect_right(boundaries, node.lineno)
+
+    # Each off/on pair starts a fresh group of imports to compare.
+    for index, group in groupby(nodes, section):
+        if index % 2 == 0:
+            yield list(group)
 
 
 class ImportOrderChecker:
@@ -80,11 +107,11 @@ class ImportOrderChecker:
             chain(newlines, visitor.imports),
             key=lambda element: element.lineno,
         )
-        style = style_cls(combined)
 
-        for error in style.check():
-            if not self.error_is_ignored(error):
-                yield self.error(error)
+        for section in _enabled_sections(self.lines, combined):
+            for error in style_cls(section).check():
+                if not self.error_is_ignored(error):
+                    yield self.error(error)
 
     def error_is_ignored(self, error):
         noqa_match = NOQA_INLINE_REGEXP.search(self.lines[error.lineno - 1])
