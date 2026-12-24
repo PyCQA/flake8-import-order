@@ -143,7 +143,10 @@ class ImportVisitor(ast.NodeVisitor):
             self.imports.append(classified_import)
 
     def _type_checking_import(self, node):
-        return isinstance(node.parent, ast.If) and (
+        parent = node.parent
+        if not isinstance(parent, ast.If) or node in parent.orelse:
+            return False
+        return isinstance(parent.parent, ast.Module) and (
             (
                 isinstance(node.parent.test, ast.Name)
                 and node.parent.test.id == "TYPE_CHECKING"
